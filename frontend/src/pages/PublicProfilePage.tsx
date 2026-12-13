@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { publicApi, type PublicProfile, type PublicStats } from '../api/public';
 import type { Entry } from '../types';
 import { useTranslation } from 'react-i18next';
+import { plural } from '../i18n/helpers';
 import type { TFunction } from 'i18next';
 import Logo from '../components/Logo';
 import { useAuth } from '../context/AuthContext';
@@ -81,27 +82,27 @@ function MovieCard({ entry, t }: { entry: Entry; t: TFunction }) {
           <div className="mt-3 space-y-2 border-t border-hairline pt-3">
             {entry.review && (
               <div>
-                <p className="text-fog text-xs font-medium mb-1">Review</p>
+                <p className="text-fog text-xs font-medium mb-1">{t('profile.review')}</p>
                 <p className="text-bone text-xs leading-relaxed">{entry.review}</p>
               </div>
             )}
             {entry.movie.overview && (
               <div>
-                <p className="text-fog text-xs font-medium mb-1">Overview</p>
+                <p className="text-fog text-xs font-medium mb-1">{t('profile.overview')}</p>
                 <p className="text-slate text-xs leading-relaxed line-clamp-4">
                   {entry.movie.overview}
                 </p>
               </div>
             )}
             {!entry.review && !entry.movie.overview && (
-              <p className="text-slate text-xs">No description available.</p>
+              <p className="text-slate text-xs">{t('profile.noDescription')}</p>
             )}
           </div>
         )}
 
         {(entry.review || entry.movie.overview) && (
           <p className="text-slate text-xs mt-2 text-right">
-            {expanded ? '▲ less' : '▼ more'}
+            {expanded ? t('profile.less') : t('profile.more')}
           </p>
         )}
       </div>
@@ -235,14 +236,14 @@ export default function PublicProfilePage() {
                     <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                     <circle cx="12" cy="12" r="3" />
                   </svg>
-                  {viewCount} {viewCount === 1 ? 'view' : 'views'}
+                  {viewCount} {plural(t, 'profile.views', viewCount)}
                 </span>
 
                 <span className="flex items-center gap-1.5 text-slate text-sm">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill={liked ? '#c41c3f' : 'none'} stroke={liked ? '#c41c3f' : 'currentColor'} strokeWidth="2">
                     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                   </svg>
-                  {likeCount} {likeCount === 1 ? 'like' : 'likes'}
+                  {likeCount} {plural(t, 'profile.likes', likeCount)}
                 </span>
               </div>
             </div>
@@ -262,7 +263,7 @@ export default function PublicProfilePage() {
                   <svg width="14" height="14" viewBox="0 0 24 24" fill={liked ? '#c41c3f' : 'none'} stroke={liked ? '#c41c3f' : 'currentColor'} strokeWidth="2">
                     <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                   </svg>
-                  {liked ? 'Liked' : 'Like'}
+                  {liked ? t('profile.liked') : t('profile.like')}
                 </button>
               )}
 

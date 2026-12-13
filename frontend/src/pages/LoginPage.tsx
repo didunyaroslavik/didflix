@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../i18n/helpers';
 import Logo from '../components/Logo';
 
 export default function LoginPage() {
@@ -33,9 +34,8 @@ export default function LoginPage() {
     try {
       await login(email, password);
       navigate('/dashboard');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Something went wrong');
+    } catch (err) {
+      setError(apiErrorMessage(err, t));
     } finally {
       setLoading(false);
     }

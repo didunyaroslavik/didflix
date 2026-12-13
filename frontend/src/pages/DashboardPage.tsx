@@ -98,7 +98,7 @@ function RatingChart({ entries }: { entries: Entry[] }) {
               }}
               cursor={{ fill: 'rgba(255,255,255,0.04)' }}
             />
-            <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+            <Bar dataKey="count" name={t('dashboard.chartCount')} radius={[4, 4, 0, 0]}>
               {data.map((_, i) => (
                 <Cell key={i} fill={RATING_GRADIENT[i]} />
               ))}

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../api/auth';
 import { useAuth } from '../context/AuthContext';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../i18n/helpers';
 import Logo from '../components/Logo';
 
 export default function RegisterPage() {
@@ -43,9 +44,8 @@ export default function RegisterPage() {
       const data = await authApi.register({ email, username, password, displayName });
       setUser(data.user);
       navigate('/dashboard');
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Something went wrong');
+    } catch (err) {
+      setError(apiErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -130,7 +130,7 @@ export default function RegisterPage() {
                   type="text"
                   value={displayName}
                   onChange={e => setDisplayName(e.target.value)}
-                  placeholder="Your name"
+                  placeholder={t('auth.displayNamePlaceholder')}
                   className="df-input w-full rounded-lg px-4 py-2.5"
                 />
               </div>

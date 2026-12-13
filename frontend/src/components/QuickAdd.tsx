@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../i18n/helpers';
 import { tmdbApi, type TmdbResult } from '../api/tmdb';
 import { entriesApi } from '../api/entries';
 import type { Entry } from '../types';
@@ -89,12 +90,11 @@ export default function QuickAdd({ onAdded }: Props) {
       setRating('');
       setReview('');
       setStatus('WATCHED');
-      setSuccess(`"${data.entry.movie.title}" added to your collection!`);
+      setSuccess(t('modal.added', { title: data.entry.movie.title }));
       setTimeout(() => setSuccess(''), 3000);
       inputRef.current?.focus();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Something went wrong');
+    } catch (err) {
+      setError(apiErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -176,7 +176,7 @@ export default function QuickAdd({ onAdded }: Props) {
               <div className="min-w-0">
                 <p className="text-bone text-sm font-medium truncate">{result.title}</p>
                 <p className="text-slate text-xs">
-                  {result.type === 'MOVIE' ? t('collection.movies').slice(0, -1) : 'TV Show'}
+                  {result.type === 'MOVIE' ? t('collection.movie') : t('collection.tvShow')}
                   {' · '}{result.releaseYear ?? '—'}
                 </p>
               </div>
@@ -205,6 +205,7 @@ export default function QuickAdd({ onAdded }: Props) {
             </div>
             <button
               onClick={handleCancel}
+              aria-label={t('modal.close')}
               className="text-slate hover:text-bone transition-colors text-sm flex-shrink-0"
             >
               ✕
@@ -257,7 +258,7 @@ export default function QuickAdd({ onAdded }: Props) {
                 disabled={loading}
                 className="df-btn-primary w-full rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50"
               >
-                {loading ? t('modal.adding') : '+ ' + t('modal.add').replace(' to collection', '')}
+                {loading ? t('modal.adding') : t('modal.addShort')}
               </button>
             </div>
           </div>
@@ -267,7 +268,7 @@ export default function QuickAdd({ onAdded }: Props) {
             <summary className="text-slate text-xs cursor-pointer hover:text-fog transition-colors list-none flex items-center gap-1">
               <span className="group-open:hidden">▶</span>
               <span className="hidden group-open:inline">▼</span>
-              Add a review (optional)
+              {t('modal.addReview')}
             </summary>
             <textarea
               value={review}

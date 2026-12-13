@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../i18n/helpers';
 import { entriesApi } from '../api/entries';
 import { tmdbApi, type TmdbResult } from '../api/tmdb';
 import type { Entry } from '../types';
@@ -101,9 +102,8 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
 
       onAdded(data.entry);
       onClose();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Something went wrong');
+    } catch (err) {
+      setError(apiErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -123,7 +123,7 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
             <h2 className="text-xl font-display font-semibold text-bone">{t('modal.addTitle')}</h2>
             <button
               onClick={onClose}
-              aria-label="Close"
+              aria-label={t('modal.close')}
               className="text-slate hover:text-bone transition-colors text-xl leading-none"
             >
               ✕
@@ -154,7 +154,7 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
                       setSearchError(false);
                     }
                   }}
-                  placeholder="e.g. Interstellar"
+                  placeholder={t('modal.searchPlaceholder')}
                   autoFocus
                   className="df-input w-full rounded-lg px-4 py-2.5"
                 />
@@ -170,7 +170,7 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
 
                 {searchError && (
                   <div className="mt-2 bg-garnet-dim/30 border border-garnet/50 text-garnet-glow rounded-lg p-3 text-sm">
-                    Server is waking up — please try again in a few seconds.
+                    {t('modal.searchFailed')}
                   </div>
                 )}
 
@@ -196,7 +196,7 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
                         <div>
                           <p className="text-bone text-sm font-medium">{result.title}</p>
                           <p className="text-slate text-xs">
-                            {result.type === 'MOVIE' ? t('modal.wrongType') : t('modal.tvShow')} · {result.releaseYear ?? '—'}
+                            {result.type === 'MOVIE' ? t('collection.movie') : t('collection.tvShow')} · {result.releaseYear ?? '—'}
                           </p>
                         </div>
                       </button>
@@ -205,7 +205,7 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
                 )}
 
                 {!searching && !searchError && query.length >= 2 && results.length === 0 && (
-                  <p className="text-slate text-sm mt-2">No results found for "{query}"</p>
+                  <p className="text-slate text-sm mt-2">{t('modal.noResultsFor')} "{query}"</p>
                 )}
               </div>
             )}
@@ -277,7 +277,7 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
                 <textarea
                   value={review}
                   onChange={e => setReview(e.target.value)}
-                  placeholder="What did you think?"
+                  placeholder={t('modal.reviewPlaceholder')}
                   rows={3}
                   className="df-input w-full rounded-lg px-4 py-2.5 resize-none"
                 />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { apiErrorMessage } from '../i18n/helpers';
 import { entriesApi } from '../api/entries';
 import type { Entry } from '../types';
 import Portal from './Portal';
@@ -42,9 +43,8 @@ export default function EditEntryModal({ entry, onClose, onUpdated, onDeleted }:
       });
       onUpdated(data.entry);
       onClose();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Something went wrong');
+    } catch (err) {
+      setError(apiErrorMessage(err, t));
     } finally {
       setLoading(false);
     }
@@ -61,9 +61,8 @@ export default function EditEntryModal({ entry, onClose, onUpdated, onDeleted }:
       await entriesApi.delete(entry.id);
       onDeleted(entry.id);
       onClose();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } catch (err: any) {
-      setError(err.response?.data?.error || 'Something went wrong');
+    } catch (err) {
+      setError(apiErrorMessage(err, t));
       setLoading(false);
     }
   };
@@ -96,6 +95,7 @@ export default function EditEntryModal({ entry, onClose, onUpdated, onDeleted }:
             </div>
             <button
               onClick={onClose}
+              aria-label={t('modal.close')}
               className="text-slate hover:text-bone transition-colors ml-4 flex-shrink-0"
             >
               ✕
