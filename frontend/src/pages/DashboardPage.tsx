@@ -62,19 +62,21 @@ function EntryCard({ entry }: { entry: Entry }) {
 
 function RatingChart({ entries }: { entries: Entry[] }) {
   const { t } = useTranslation();
+  // Ranges without gaps (a 2.95 rating used to fall between buckets)
   const buckets = [
-    { label: '1-2', min: 1, max: 2.9 },
-    { label: '3-4', min: 3, max: 4.9 },
-    { label: '5-6', min: 5, max: 6.9 },
-    { label: '7-8', min: 7, max: 8.9 },
-    { label: '9-10', min: 9, max: 10 },
+    { label: '1-2', min: 1, max: 3 },
+    { label: '3-4', min: 3, max: 5 },
+    { label: '5-6', min: 5, max: 7 },
+    { label: '7-8', min: 7, max: 9 },
+    { label: '9-10', min: 9, max: Infinity },
   ];
+
+  // Same entries as the "Avg rating" card: only watched titles
+  const rated = entries.filter(e => e.status === 'WATCHED' && e.rating !== null);
 
   const data = buckets.map(bucket => ({
     label: bucket.label,
-    count: entries.filter(
-      e => e.rating !== null && e.rating >= bucket.min && e.rating <= bucket.max
-    ).length,
+    count: rated.filter(e => e.rating! >= bucket.min && e.rating! < bucket.max).length,
   }));
 
   return (
@@ -172,6 +174,7 @@ export default function DashboardPage() {
 
   const handleQuickAdd = (entry: Entry) => {
     setRecentEntries(prev => [entry, ...prev].slice(0, 6));
+    setAllEntries(prev => [entry, ...prev]);
     // Refresh stats
     entriesApi.getStats().then(data => setStats(data.stats));
   };

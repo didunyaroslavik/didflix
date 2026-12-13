@@ -33,10 +33,11 @@ export const entriesApi = {
   },
 
   update: async (id: string, data: {
-    rating?: number;
-    review?: string;
+    // null clears the value; undefined leaves it unchanged
+    rating?: number | null;
+    review?: string | null;
     status?: string;
-    watchedDate?: string;
+    watchedDate?: string | null;
     rewatchCount?: number;
   }) => {
     const res = await client.put<{ entry: Entry }>(`/entries/${id}`, data);

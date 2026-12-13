@@ -29,7 +29,7 @@ model User {
 
 model Movie {
   id               String   @id @default(cuid())
-  tmdbId           Int      @unique
+  tmdbId           Int
   title            String
   originalTitle    String?
   type             MediaType
@@ -44,6 +44,9 @@ model Movie {
 
   genres           MovieGenre[]
   entries          Entry[]
+
+  // TMDB numbers movies and TV shows separately: movie #123 != TV show #123
+  @@unique([tmdbId, type])
 }
 
 model Genre {

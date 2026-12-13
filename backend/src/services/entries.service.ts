@@ -1,5 +1,7 @@
 import { prisma } from '../lib/prisma';
-import { Status } from '@prisma/client';
+import { Status, MediaType } from '@prisma/client';
+import { UserError } from '../lib/errors';
+import { tmdbService } from './tmdb.service';
 
 interface MovieData {
   tmdbId: number;
@@ -18,18 +20,67 @@ interface MovieData {
 interface CreateEntryInput {
   userId: string;
   movieData: MovieData;
-  rating?: number;
-  review?: string;
+  rating?: number | null;
+  review?: string | null;
   status: Status;
   watchedDate?: string;
 }
 
 interface UpdateEntryInput {
-  rating?: number;
-  review?: string;
+  rating?: number | null;
+  review?: string | null;
   status?: Status;
-  watchedDate?: string;
+  watchedDate?: string | null;
   rewatchCount?: number;
+}
+
+const STATUSES = Object.values(Status) as string[];
+const MAX_REVIEW_LENGTH = 5000;
+
+const movieInclude = {
+  movie: {
+    include: {
+      genres: { include: { genre: true } },
+    },
+  },
+} as const;
+
+// --- validation helpers: throw a UserError the user can read ---
+
+function validateStatus(status: unknown): Status {
+  if (typeof status !== 'string' || !STATUSES.includes(status)) {
+    throw new UserError('Invalid status');
+  }
+  return status as Status;
+}
+
+/** undefined = "not sent, keep as is", null/'' = "clear it" */
+function validateRating(rating: unknown): number | null | undefined {
+  if (rating === undefined) return undefined;
+  if (rating === null || rating === '') return null;
+  const r = Number(rating);
+  if (!Number.isFinite(r) || r < 1 || r > 10) {
+    throw new UserError('Rating must be between 1 and 10');
+  }
+  return Math.round(r * 10) / 10;
+}
+
+function validateReview(review: unknown): string | null | undefined {
+  if (review === undefined) return undefined;
+  if (review === null) return null;
+  const text = String(review).trim();
+  if (text.length > MAX_REVIEW_LENGTH) {
+    throw new UserError(`Review is too long (max ${MAX_REVIEW_LENGTH} characters)`);
+  }
+  return text || null;
+}
+
+function validateDate(date: unknown): Date | null | undefined {
+  if (date === undefined) return undefined;
+  if (date === null || date === '') return null;
+  const d = new Date(String(date));
+  if (isNaN(d.getTime())) throw new UserError('Invalid date');
+  return d;
 }
 
 export class EntriesService {
@@ -40,182 +91,177 @@ export class EntriesService {
   ) {
     const where: any = { userId };
 
-    if (filters?.type) {
+    if (filters?.type && (filters.type === 'MOVIE' || filters.type === 'TV_SHOW')) {
       where.movie = { type: filters.type };
     }
 
-    if (filters?.status) {
+    if (filters?.status && STATUSES.includes(filters.status)) {
       where.status = filters.status;
     }
 
-    const orderBy: any = {};
-    if (sort === 'rating') orderBy.rating = 'desc';
-    else if (sort === 'rating_asc') orderBy.rating = 'asc';
-    else if (sort === 'title') orderBy.movie = { title: 'asc' };
-    else if (sort === 'oldest') orderBy.createdAt = 'asc';
-    else if (sort === 'type') orderBy.movie = { type: 'asc' };
-    else orderBy.createdAt = 'desc'; // newest first (default)
+    let orderBy: any;
+    if (sort === 'rating') orderBy = [{ rating: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }];
+    else if (sort === 'rating_asc') orderBy = [{ rating: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }];
+    else if (sort === 'title') orderBy = { movie: { title: 'asc' } };
+    else if (sort === 'oldest') orderBy = { createdAt: 'asc' };
+    else if (sort === 'type') orderBy = [{ movie: { type: 'asc' } }, { createdAt: 'desc' }];
+    else orderBy = { createdAt: 'desc' }; // newest first (default)
 
-    const entries = await prisma.entry.findMany({
-      where,
-      orderBy,
-      include: {
-        movie: {
-          include: {
-            genres: {
-              include: { genre: true },
-            },
-          },
-        },
-      },
-    });
-
-    return entries;
+    return prisma.entry.findMany({ where, orderBy, include: movieInclude });
   }
 
   async getEntry(userId: string, entryId: string) {
     const entry = await prisma.entry.findFirst({
       where: { id: entryId, userId },
-      include: {
-        movie: {
-          include: {
-            genres: { include: { genre: true } },
-          },
-        },
-      },
+      include: movieInclude,
     });
 
     if (!entry) {
-      throw new Error('Entry not found');
+      throw new UserError('Entry not found', 404);
     }
 
     return entry;
+  }
+
+  /**
+   * Find or create the Movie row. Full details (genres, director, runtime)
+   * come from TMDB on the server; what the browser sent is only a fallback
+   * if TMDB is unreachable.
+   */
+  private async findOrCreateMovie(movieData: MovieData) {
+    const tmdbId = Number(movieData?.tmdbId);
+    const type = movieData?.type;
+    if (!Number.isInteger(tmdbId) || (type !== 'MOVIE' && type !== 'TV_SHOW')) {
+      throw new UserError('Invalid title data');
+    }
+
+    // TMDB movie #123 and TV show #123 are different titles, so look up by both
+    const existing = await prisma.movie.findUnique({
+      where: { tmdbId_type: { tmdbId, type: type as MediaType } },
+      include: { genres: true },
+    });
+
+    // Already have full details — nothing to fetch
+    if (existing && existing.genres.length > 0) return existing;
+
+    let details: Awaited<ReturnType<typeof tmdbService.getDetails>> | null = null;
+    try {
+      details = await tmdbService.getDetails(tmdbId, type === 'MOVIE' ? 'movie' : 'tv');
+    } catch (error) {
+      console.error('TMDB details failed, using data from the client', error);
+    }
+
+    const data = {
+      title: details?.title ?? String(movieData.title ?? '').slice(0, 300),
+      posterUrl: details?.posterUrl ?? movieData.posterUrl ?? null,
+      backdropUrl: details?.backdropUrl ?? movieData.backdropUrl ?? null,
+      overview: details?.overview ?? movieData.overview ?? null,
+      releaseYear: details?.releaseYear ?? movieData.releaseYear ?? null,
+      runtime: details?.runtime ?? null,
+      director: details?.director ?? null,
+      tmdbRating: details?.tmdbRating ?? movieData.tmdbRating ?? null,
+    };
+
+    if (!data.title) throw new UserError('Invalid title data');
+
+    const movie = await prisma.movie.upsert({
+      where: { tmdbId_type: { tmdbId, type: type as MediaType } },
+      // Fill in details for titles that were saved before genres were fetched
+      update: details ? data : {},
+      create: { tmdbId, type: type as MediaType, ...data },
+    });
+
+    for (const genreName of details?.genres ?? []) {
+      const genre = await prisma.genre.upsert({
+        where: { name: genreName },
+        update: {},
+        create: { name: genreName },
+      });
+
+      await prisma.movieGenre.upsert({
+        where: { movieId_genreId: { movieId: movie.id, genreId: genre.id } },
+        update: {},
+        create: { movieId: movie.id, genreId: genre.id },
+      });
+    }
+
+    return movie;
   }
 
   async createEntry(input: CreateEntryInput) {
-    const { userId, movieData, rating, review, status, watchedDate } = input;
+    const { userId, movieData } = input;
+    const status = validateStatus(input.status);
+    const rating = validateRating(input.rating);
+    const review = validateReview(input.review);
+    const watchedDate = validateDate(input.watchedDate);
 
-    // Find or create the movie record
-    // "upsert" means: update if exists, insert if not
-    const movie = await prisma.movie.upsert({
-      where: { tmdbId: movieData.tmdbId },
-      update: {}, // don't update existing movie data
-      create: {
-        tmdbId: movieData.tmdbId,
-        title: movieData.title,
-        type: movieData.type,
-        posterUrl: movieData.posterUrl,
-        backdropUrl: movieData.backdropUrl,
-        overview: movieData.overview,
-        releaseYear: movieData.releaseYear,
-        runtime: movieData.runtime,
-        director: movieData.director,
-        tmdbRating: movieData.tmdbRating,
-      },
-    });
+    const movie = await this.findOrCreateMovie(movieData);
 
-    // Handle genres if provided
-    if (movieData.genres && movieData.genres.length > 0) {
-      for (const genreName of movieData.genres) {
-        const genre = await prisma.genre.upsert({
-          where: { name: genreName },
-          update: {},
-          create: { name: genreName },
-        });
-
-        // Connect genre to movie (ignore if already connected)
-        await prisma.movieGenre.upsert({
-          where: {
-            movieId_genreId: {
-              movieId: movie.id,
-              genreId: genre.id,
-            },
-          },
-          update: {},
-          create: {
-            movieId: movie.id,
-            genreId: genre.id,
-          },
-        });
-      }
-    }
-
-    // Check if user already has this movie in their collection
     const existingEntry = await prisma.entry.findUnique({
-      where: {
-        userId_movieId: { userId, movieId: movie.id },
-      },
+      where: { userId_movieId: { userId, movieId: movie.id } },
     });
 
     if (existingEntry) {
-      throw new Error('This title is already in your collection');
+      throw new UserError('This title is already in your collection', 409);
     }
 
-    // Create the entry
-    const entry = await prisma.entry.create({
+    return prisma.entry.create({
       data: {
         userId,
         movieId: movie.id,
-        rating,
-        review,
+        rating: rating ?? null,
+        review: review ?? null,
         status,
-        watchedDate: watchedDate ? new Date(watchedDate) : null,
+        watchedDate: watchedDate ?? null,
       },
-      include: {
-        movie: {
-          include: {
-            genres: { include: { genre: true } },
-          },
-        },
-      },
+      include: movieInclude,
     });
-
-    return entry;
   }
 
   async updateEntry(userId: string, entryId: string, input: UpdateEntryInput) {
-    // First verify this entry belongs to this user
     const existing = await prisma.entry.findFirst({
       where: { id: entryId, userId },
     });
 
     if (!existing) {
-      throw new Error('Entry not found');
+      throw new UserError('Entry not found', 404);
     }
 
-    const entry = await prisma.entry.update({
+    const rating = validateRating(input.rating);
+    const review = validateReview(input.review);
+    const watchedDate = validateDate(input.watchedDate);
+    const status = input.status !== undefined ? validateStatus(input.status) : undefined;
+
+    let rewatchCount: number | undefined;
+    if (input.rewatchCount !== undefined) {
+      rewatchCount = Number(input.rewatchCount);
+      if (!Number.isInteger(rewatchCount) || rewatchCount < 0 || rewatchCount > 1000) {
+        throw new UserError('Invalid rewatch count');
+      }
+    }
+
+    return prisma.entry.update({
       where: { id: entryId },
       data: {
-        ...(input.rating !== undefined && { rating: input.rating }),
-        ...(input.review !== undefined && { review: input.review }),
-        ...(input.status !== undefined && { status: input.status }),
-        ...(input.rewatchCount !== undefined && { rewatchCount: input.rewatchCount }),
-        ...(input.watchedDate !== undefined && {
-          watchedDate: input.watchedDate ? new Date(input.watchedDate) : null,
-        }),
+        ...(rating !== undefined && { rating }),
+        ...(review !== undefined && { review }),
+        ...(status !== undefined && { status }),
+        ...(rewatchCount !== undefined && { rewatchCount }),
+        ...(watchedDate !== undefined && { watchedDate }),
       },
-      include: {
-        movie: {
-          include: {
-            genres: { include: { genre: true } },
-          },
-        },
-      },
+      include: movieInclude,
     });
-
-    return entry;
   }
 
   async deleteEntry(userId: string, entryId: string) {
-    const existing = await prisma.entry.findFirst({
+    const result = await prisma.entry.deleteMany({
       where: { id: entryId, userId },
     });
 
-    if (!existing) {
-      throw new Error('Entry not found');
+    if (result.count === 0) {
+      throw new UserError('Entry not found', 404);
     }
 
-    await prisma.entry.delete({ where: { id: entryId } });
     return { message: 'Entry removed from collection' };
   }
 

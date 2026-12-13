@@ -27,8 +27,9 @@ export const authApi = {
   },
 
   logout: async () => {
-    await client.post('/auth/logout');
+    // Forget the local token even if the server can't be reached
     tokenStore.clear();
+    await client.post('/auth/logout').catch(() => {});
   },
 
   me: async () => {

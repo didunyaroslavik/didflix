@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { prisma } from '../lib/prisma';
-import { requireAuth } from '../middleware/auth.middleware';
+import { requireAuth, getOptionalUserId } from '../middleware/auth.middleware';
+import { sendError } from '../lib/errors';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ router.get('/u/:token', async (req, res) => {
         avatarUrl: true,
         createdAt: true,
         viewCount: true,
-        likesReceived: true,
+        _count: { select: { likesReceived: true } },
         entries: {
           include: {
             movie: {
@@ -36,10 +37,14 @@ router.get('/u/:token', async (req, res) => {
       return;
     }
 
-    await prisma.user.update({
-      where: { shareToken: token },
-      data: { viewCount: { increment: 1 } },
-    });
+    // Don't count the owner looking at their own profile
+    const isOwner = getOptionalUserId(req) === user.id;
+    if (!isOwner) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { viewCount: { increment: 1 } },
+      });
+    }
 
     const watched = user.entries.filter(e => e.status === 'WATCHED');
     const ratings = watched
@@ -63,14 +68,14 @@ router.get('/u/:token', async (req, res) => {
         displayName: user.displayName,
         avatarUrl: user.avatarUrl,
         memberSince: user.createdAt,
-        viewCount: user.viewCount + 1,
-        likeCount: user.likesReceived.length,
+        viewCount: user.viewCount + (isOwner ? 0 : 1),
+        likeCount: user._count.likesReceived,
       },
       stats,
       entries: user.entries,
     });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+  } catch (error) {
+    sendError(res, error);
   }
 });
 
@@ -96,8 +101,7 @@ router.get('/search', async (req, res) => {
         avatarUrl: true,
         shareToken: true,
         viewCount: true,
-        likesReceived: true,
-        _count: { select: { entries: true } },
+        _count: { select: { entries: true, likesReceived: true } },
       },
       take: 10,
     });
@@ -109,12 +113,12 @@ router.get('/search', async (req, res) => {
         avatarUrl: u.avatarUrl,
         shareToken: u.shareToken,
         viewCount: u.viewCount,
-        likeCount: u.likesReceived.length,
-        _count: u._count,
+        likeCount: u._count.likesReceived,
+        _count: { entries: u._count.entries },
       })),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+  } catch (error) {
+    sendError(res, error);
   }
 });
 
@@ -169,8 +173,8 @@ router.post('/u/:token/like', requireAuth, async (req, res) => {
       });
       res.json({ liked: true, likeCount });
     }
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+  } catch (error) {
+    sendError(res, error);
   }
 });
 
@@ -199,8 +203,8 @@ router.get('/u/:token/liked', requireAuth, async (req, res) => {
     });
 
     res.json({ liked: !!existing });
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
+  } catch (error) {
+    sendError(res, error);
   }
 });
 

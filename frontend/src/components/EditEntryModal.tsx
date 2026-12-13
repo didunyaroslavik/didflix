@@ -36,8 +36,9 @@ export default function EditEntryModal({ entry, onClose, onUpdated, onDeleted }:
     try {
       const data = await entriesApi.update(entry.id, {
         status,
-        rating: rating ? parseFloat(rating) : undefined,
-        review: review || undefined,
+        // Send null for empty fields so a rating/review can be removed
+        rating: rating ? parseFloat(rating) : null,
+        review: review.trim() || null,
       });
       onUpdated(data.entry);
       onClose();

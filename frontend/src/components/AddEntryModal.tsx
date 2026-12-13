@@ -93,7 +93,6 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
           posterUrl: selected.posterUrl ?? undefined,
           overview: selected.overview ?? undefined,
           releaseYear: selected.releaseYear ?? undefined,
-          genres: [],
         },
         rating: rating ? parseFloat(rating) : undefined,
         review: review || undefined,
