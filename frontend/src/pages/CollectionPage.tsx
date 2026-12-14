@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { entriesApi } from '../api/entries';
 import type { Entry } from '../types';
 import AddEntryModal from '../components/AddEntryModal';
@@ -133,32 +133,54 @@ export default function CollectionPage() {
   const [showModal, setShowModal] = useState(false);
   const [editEntry, setEditEntry] = useState<Entry | null>(null);
 
+  // Bumped after an add/edit so the list is re-fetched from the server,
+  // which applies the active filters and sort order for us.
+  const [reloadKey, setReloadKey] = useState(0);
+  // A reload after add/edit refreshes quietly instead of flashing the spinner.
+  const silentReloadRef = useRef(false);
+
   useEffect(() => {
+    let cancelled = false;
+    const silent = silentReloadRef.current;
+    silentReloadRef.current = false;
+
     async function fetchEntries() {
-      setLoading(true);
+      if (!silent) setLoading(true);
       try {
         const data = await entriesApi.getAll({
           type: typeFilter || undefined,
           status: statusFilter || undefined,
           sort,
         });
-        setEntries(data.entries);
+        // Ignore responses for filters/sorts the user has already moved away from.
+        if (!cancelled) setEntries(data.entries);
       } catch (err) {
-        console.error(err);
+        if (!cancelled) console.error(err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     fetchEntries();
-  }, [sort, typeFilter, statusFilter]);
+    return () => {
+      cancelled = true;
+    };
+  }, [sort, typeFilter, statusFilter, reloadKey]);
 
-  const handleEntryAdded = (entry: Entry) => {
-    setEntries(prev => [entry, ...prev]);
+  const reloadQuietly = () => {
+    silentReloadRef.current = true;
+    setReloadKey(k => k + 1);
+  };
+
+  const handleEntryAdded = () => {
+    reloadQuietly();
   };
 
   const handleEntryUpdated = (updated: Entry) => {
+    // Show the edit immediately, then re-fetch in case it no longer matches
+    // the active filter or its position in the sort order changed.
     setEntries(prev => prev.map(e => e.id === updated.id ? updated : e));
+    reloadQuietly();
   };
 
   const handleEntryDeleted = (id: string) => {
