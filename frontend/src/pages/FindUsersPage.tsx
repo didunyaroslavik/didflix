@@ -35,21 +35,27 @@ export default function FindUsersPage() {
       return;
     }
 
+    // Abort the in-flight request when the query changes, so an older
+    // (slower) response can never overwrite the results of a newer one.
+    const controller = new AbortController();
+
     debounceRef.current = setTimeout(async () => {
       setSearching(true);
       try {
-        const data = await publicApi.searchUsers(query);
+        const data = await publicApi.searchUsers(query, controller.signal);
         setResults(data);
         setSearched(true);
       } catch {
-        setResults([]);
+        if (!controller.signal.aborted) setResults([]);
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) setSearching(false);
       }
     }, 400);
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      controller.abort();
+      setSearching(false);
     };
   }, [query]);
 

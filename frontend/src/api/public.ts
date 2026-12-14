@@ -39,10 +39,10 @@ export const publicApi = {
     return res.data;
   },
 
-  searchUsers: async (query: string) => {
+  searchUsers: async (query: string, signal?: AbortSignal) => {
     const res = await client.get<{ users: UserSearchResult[] }>(
       '/public/search',
-      { params: { q: query } }
+      { params: { q: query }, signal }
     );
     return res.data.users;
   },

@@ -35,22 +35,27 @@ export default function AddEntryModal({ onClose, onAdded }: Props) {
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
+    // Abort the in-flight request when the query changes, so an older
+    // (slower) response can never overwrite the results of a newer one.
+    const controller = new AbortController();
+
     debounceRef.current = setTimeout(async () => {
       setSearching(true);
       setSearchError(false);
       try {
-        const data = await tmdbApi.search(query);
+        const data = await tmdbApi.search(query, controller.signal);
         setResults(data);
-        if (data.length === 0) setSearchError(false);
       } catch {
-        setSearchError(true);
+        if (!controller.signal.aborted) setSearchError(true);
       } finally {
-        setSearching(false);
+        if (!controller.signal.aborted) setSearching(false);
       }
     }, 400);
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
+      controller.abort();
+      setSearching(false);
     };
   }, [query]);
 

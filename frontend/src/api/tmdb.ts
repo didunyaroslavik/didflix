@@ -11,9 +11,10 @@ export interface TmdbResult {
 }
 
 export const tmdbApi = {
-  search: async (query: string): Promise<TmdbResult[]> => {
+  search: async (query: string, signal?: AbortSignal): Promise<TmdbResult[]> => {
     const res = await client.get<{ results: TmdbResult[] }>('/tmdb/search', {
       params: { q: query },
+      signal,
     });
     return res.data.results;
   },
